@@ -1,0 +1,5 @@
+config/bot.php
+config/database.php
+storage/sessions/*.json
+storage/uploads/*
+!storage/uploads/.gitkeep
