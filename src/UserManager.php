@@ -101,6 +101,103 @@ class UserManager
         return $stmt->fetchAll();
     }
 
+    public function getAdminUserList(): array
+    {
+        $users = $this->getAllUsers();
+
+        if ($users === []) {
+            return [];
+        }
+
+        $chatIds = array_column($users, 'chat_id');
+        $placeholders = implode(',', array_fill(0, count($chatIds), '?'));
+
+        $stmt = $this->db->prepare("
+            SELECT chat_id, service_name, employment_status, monthly_income
+            FROM user_services
+            WHERE chat_id IN ({$placeholders}) AND status = 'completed'
+            ORDER BY service_name ASC
+        ");
+        $stmt->execute($chatIds);
+
+        $servicesByChat = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $servicesByChat[$row['chat_id']][] = $row;
+        }
+
+        foreach ($users as &$user) {
+            $completedServices = $servicesByChat[$user['chat_id']] ?? [];
+            $serviceNames = array_column($completedServices, 'service_name');
+
+            if ($serviceNames === [] && !empty($user['selected_service'])) {
+                $serviceNames = [$user['selected_service']];
+            }
+
+            $user['completed_services'] = $serviceNames;
+            $user['service_labels'] = array_map(
+                fn(string $service): string => self::serviceLabel($service),
+                $serviceNames
+            );
+
+            $employment = $user['employment_status'] ?? null;
+            $income = $user['monthly_income'] ?? null;
+
+            foreach ($completedServices as $serviceRow) {
+                if ($employment === null || $employment === '') {
+                    $employment = $serviceRow['employment_status'] ?? null;
+                }
+                if ($income === null || $income === '') {
+                    $income = $serviceRow['monthly_income'] ?? null;
+                }
+            }
+
+            foreach ($completedServices as $serviceRow) {
+                if ($serviceRow['service_name'] === 'coaching') {
+                    if (!empty($serviceRow['employment_status'])) {
+                        $employment = $serviceRow['employment_status'];
+                    }
+                    if (!empty($serviceRow['monthly_income'])) {
+                        $income = $serviceRow['monthly_income'];
+                    }
+                    break;
+                }
+            }
+
+            $user['display_employment'] = self::employmentLabel($employment);
+            $user['display_income'] = ($income !== null && $income !== '') ? $income : '—';
+            $user['services_csv'] = implode('، ', $user['service_labels']);
+        }
+        unset($user);
+
+        return $users;
+    }
+
+    public static function serviceLabel(string $service): string
+    {
+        $labels = [
+            'webinar' => 'وبینار',
+            'gift' => 'هدیه',
+            'coaching' => 'کوچینگ',
+        ];
+
+        return $labels[$service] ?? $service;
+    }
+
+    public static function employmentLabel(?string $status): string
+    {
+        if ($status === null || $status === '') {
+            return '—';
+        }
+
+        $labels = [
+            'employee' => 'کارمند',
+            'business' => 'صاحب کسب‌وکار',
+            'jobseeker' => 'جویای کار',
+        ];
+
+        return $labels[$status] ?? $status;
+    }
+
     public function getUsersForBroadcastPicker(): array
     {
         $stmt = $this->db->query("
@@ -223,17 +320,25 @@ class UserManager
             $existing = $this->getUser($chatId);
 
             if ($existing) {
-                $this->updateUser($chatId, [
+                $userUpdate = [
                     'username' => $session['username'],
                     'first_name' => $session['first_name'],
                     'last_name' => $session['last_name'],
                     'phone' => $phone,
                     'full_name' => $session['full_name'],
                     'selected_service' => $service,
-                    'employment_status' => $session['employment_status'],
-                    'monthly_income' => $session['monthly_income'],
                     'current_step' => 'completed',
-                ]);
+                ];
+
+                if (!empty($session['employment_status'])) {
+                    $userUpdate['employment_status'] = $session['employment_status'];
+                }
+
+                if (!empty($session['monthly_income'])) {
+                    $userUpdate['monthly_income'] = $session['monthly_income'];
+                }
+
+                $this->updateUser($chatId, $userUpdate);
             } else {
                 $stmt = $this->db->prepare("
                     INSERT INTO users (

@@ -43,7 +43,7 @@ if (isset($_GET['deleted'])) {
     $flashType = 'error';
 }
 
-$users = $userManager->getAllUsers();
+$users = $userManager->getAdminUserList();
 $stats = $userManager->getUserStats();
 $broadcasts = $broadcastManager->getAllBroadcasts(10);
 
@@ -64,9 +64,9 @@ if (isset($_GET['export'])) {
             $user['last_name'],
             $user['phone'],
             $user['full_name'],
-            $user['selected_service'],
-            $user['employment_status'],
-            $user['monthly_income'],
+            $user['services_csv'],
+            $user['display_employment'],
+            $user['display_income'],
             JalaliDate::format($user['created_at']),
         ]);
     }
@@ -224,12 +224,18 @@ $statusLabels = [
                                     <td><?= htmlspecialchars($user['full_name'] ?: '—') ?></td>
                                     <td dir="ltr" style="text-align: right;"><?= htmlspecialchars($user['phone'] ?: '—') ?></td>
                                     <td>
-                                        <span class="badge badge-service">
-                                            <?= htmlspecialchars($user['selected_service'] ?: '—') ?>
-                                        </span>
+                                        <div class="service-badges">
+                                            <?php if (empty($user['service_labels'])): ?>
+                                                <span class="badge badge-service">—</span>
+                                            <?php else: ?>
+                                                <?php foreach ($user['service_labels'] as $serviceLabel): ?>
+                                                    <span class="badge badge-service"><?= htmlspecialchars($serviceLabel) ?></span>
+                                                <?php endforeach; ?>
+                                            <?php endif; ?>
+                                        </div>
                                     </td>
-                                    <td><?= htmlspecialchars($user['employment_status'] ?: '—') ?></td>
-                                    <td><?= htmlspecialchars($user['monthly_income'] ?: '—') ?></td>
+                                    <td><?= htmlspecialchars($user['display_employment']) ?></td>
+                                    <td><?= htmlspecialchars($user['display_income']) ?></td>
                                     <td><?= htmlspecialchars(JalaliDate::format($user['created_at'])) ?></td>
                                     <td class="col-actions">
                                         <form method="post" class="delete-user-form" onsubmit="return confirmDelete(this);">

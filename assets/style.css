@@ -648,6 +648,12 @@ body {
   border-color: rgba(79, 124, 255, 0.25);
 }
 
+.service-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .badge-green,
 .badge-completed {
   background: rgba(34, 197, 94, 0.12);
